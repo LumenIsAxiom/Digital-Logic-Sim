@@ -117,6 +117,33 @@ body {
     box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
 }
 
+#tools {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;           /* take all the space the button doesn't use */
+    min-width: 0;      /* needed so a flex child is allowed to be narrower than its content (and scroll) */
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: thin;
+    scrollbar-color: rgb(80, 80, 80) transparent;
+    touch-action: pan-x;
+}
+
+#clear-btn{
+    padding: 8px 18px;
+    border-radius: 6px;
+    border-width: 2px;
+    border-color: red;
+    border-style: dotted;
+    background-color: rgb(27, 27, 27);
+    color: red;
+    position: sticky;
+    right: 0;            /* sticks to the right edge while the tools scroll under it */
+    margin-left: auto;
+    flex-shrink: 0;
+}
+
 
 /* ================================
    Gates

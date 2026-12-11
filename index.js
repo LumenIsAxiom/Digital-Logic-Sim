@@ -34,7 +34,9 @@ const workspace = document.querySelector("#workspace");
 const wireLayer = document.querySelector("#wire-layer");
 const tools = document.querySelectorAll(".tool");
 const toolbar = document.querySelector("#toolbar");
+const toolbox = document.querySelector("#tools");  // the scrolling list of tools inside the toolbar
 const world = document.querySelector("#world");
+const clearBtn = document.querySelector("#clear-btn");
 
 // ================================
 // State
@@ -101,12 +103,12 @@ workspace.addEventListener("wheel", (e) => {
     e.preventDefault();
     const rect = workspace.getBoundingClientRect();
     const before = getWorkspacePosition(e.clientX, e.clientY);
-    const mouseX = e.clientX - rect.left
-    const mouseY = e.clientY - rect.top
+    const mouseX = e.clientX - rect.left;
+    const mouseY = e.clientY - rect.top;
     zoom = e.deltaY < 0 ? zoom * 1.1 : zoom / 1.1;
     zoom = clampZoom(zoom);
-    panX = mouseX - before.x * zoom
-    panY = mouseY - before.y * zoom
+    panX = mouseX - before.x * zoom;
+    panY = mouseY - before.y * zoom;
     applyCamera();
 }, {passive: false});
 
@@ -216,6 +218,14 @@ function distance(x1, y1, x2, y2) {
 // so e.target is wrong when letting go. This asks what is really under the finger.
 function elementUnder(e) {
     return document.elementFromPoint(e.clientX, e.clientY);
+}
+
+function deleteAll(){
+    if (!confirm("Delete everything?")) return;
+    for (const gate of [...gates]) {
+        removeGate(gate);
+    }
+    simulate();
 }
 
 
@@ -685,12 +695,17 @@ for (const tool of tools) {
     });
 }
 
-// Scrolling the mouse wheel over the toolbar scrolls it sideways
-toolbar.addEventListener("wheel", (e) => {
+// Scrolling the mouse wheel over the tool list scrolls it sideways
+toolbox.addEventListener("wheel", (e) => {
     if (e.deltaY === 0) return;   // already a sideways scroll (trackpad), let it happen
     e.preventDefault();           // don't scroll the page
-    toolbar.scrollLeft += e.deltaY;
+    toolbox.scrollLeft += e.deltaY;
 }, { passive: false });           // needed so preventDefault is allowed here
+
+clearBtn.addEventListener("click", () => {
+    deleteAll();
+    clearBtn.blur(); // un-focus the button, or pressing Space/Enter later would click it again
+});
 
 
 // ================================

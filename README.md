@@ -26,6 +26,8 @@ Inspired by [Sebastian Lague's Digital Logic Sim](https://github.com/SebLague/Di
 | Rewire an input | Connect a new wire to it, and the old one is replaced |
 | Toggle a switch | Click it |
 | Delete a gate or wire | Right-click it |
+| Zoom/Dezoom | Scrool/Pinch |
+| Pan | WASD/Finger scroll |
 
 ## Gates
 
