@@ -84,3 +84,19 @@ body{
     height: 100%;
     pointer-events: none;
 }
+
+.toggle {
+    position: absolute;
+    left: 8px;
+    top: 50%;
+    transform: translateY(-100%);
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    background-color: rgb(120, 120, 120);
+    cursor: pointer;
+}
+
+.gate.on .toggle {
+    background-color: rgb(2, 200, 70);
+}

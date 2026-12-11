@@ -7,13 +7,21 @@ let draggedEl = null
 let offsetX = 0
 let offsetY = 0
 
+const INPUT_COUNTS = {
+    AND: 2,
+    OR: 2,
+    NOT: 1,
+    Switch: 0,
+    Bulb: 1
+};
+
 const wires = [];
 let selectedOutput = null;
 
 function operation(gate, a, b) {
     switch (gate.type) {
         default:
-            console.warn(`Unknown gate type:, ${gate.type}`)
+            console.warn(`Unknown gate type:, ${gate.type}`);
             return false;
         case "NOT":
             return !a;
@@ -21,10 +29,10 @@ function operation(gate, a, b) {
             return a && b;
         case "OR":
             return a || b;
-    }
+    };
 }
 
-function getPinCenter(pin){
+function getPinCenter(pin) {
     const pinRect = pin.getBoundingClientRect();
     const wsRect = workspace.getBoundingClientRect();
     return {
@@ -32,7 +40,7 @@ function getPinCenter(pin){
         y: pinRect.top + pinRect.height / 2 - wsRect.top,
     };
 }
-function updateWire(wire){
+function updateWire(wire) {
     const start = getPinCenter(wire.from);
     const end = getPinCenter(wire.to);
     wire.line.setAttribute("x1", start.x);
@@ -42,7 +50,7 @@ function updateWire(wire){
 }
 
 
-    // Placement logic
+// Placement logic
 
 for (const tool of tools) {
     tool.addEventListener("dragstart", (e) => {
@@ -60,10 +68,13 @@ workspace.addEventListener("drop", (e) => {
     const rect = workspace.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
+
+    if (!(type in INPUT_COUNTS)) return;
+    const inputCount = INPUT_COUNTS[type];
     const newGate = {
         id: nextId,
         type: type,
-        inputs: [null, null],
+        inputs: new Array(inputCount).fill(null),
         output: false
     };
     gates.push(newGate);
@@ -71,12 +82,13 @@ workspace.addEventListener("drop", (e) => {
     const el = document.createElement("div");
     el.classList.add("gate");
     el.textContent = type;
-    const inputCount = type === "NOT" ? 1 : 2;
+
     const inputsBox = document.createElement("div");
     inputsBox.classList.add("inputs");
     el.appendChild(inputsBox);
 
-    for(let i = 0; i < inputCount; i++){
+
+    for (let i = 0; i < inputCount; i++) {
         const input = document.createElement("div");
         input.classList.add("input", "pin");
         input.dataset.index = i;
@@ -87,8 +99,8 @@ workspace.addEventListener("drop", (e) => {
         });
 
         input.addEventListener("click", (e) => {
-            if (selectedOutput === null) {return;}
-            if (selectedOutput.gateId === newGate.id){return;}
+            if (selectedOutput === null) { return; }
+            if (selectedOutput.gateId === newGate.id) { return; }
             newGate.inputs[i] = selectedOutput.gateId;
 
             const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
@@ -103,21 +115,40 @@ workspace.addEventListener("drop", (e) => {
             selectedOutput = null;
         });
     }
-    const output = document.createElement("div");
-    output.classList.add("pin", "output");
-    el.appendChild(output);
 
-    output.addEventListener("mousedown", (e) => { 
-        e.stopPropagation();
-    });
+    if (type !== "Bulb") {
+        const output = document.createElement("div");
+        output.classList.add("pin", "output");
+        el.appendChild(output)
+        output.addEventListener("mousedown", (e) => {
+            e.stopPropagation();
+        });
 
-    output.addEventListener("click", () => {
-        if (selectedOutput !== null) { selectedOutput.pin.classList.remove("selected"); } // old one off
-        selectedOutput = { gateId: newGate.id, pin: output };                             // save new
-        output.classList.add("selected");                                                 // new one on
-    });
+        output.addEventListener("click", () => {
+            if (selectedOutput !== null) { selectedOutput.pin.classList.remove("selected"); } // old one off
+            selectedOutput = { gateId: newGate.id, pin: output };                             // save new
+            output.classList.add("selected");                                                 // new one on
+        });
+        ;
+    }
 
-    
+    if (type === "Switch") {
+        const toggle = document.createElement("div")
+        toggle.classList.add("toggle")
+        el.appendChild(toggle)
+
+        toggle.addEventListener("mousedown", (e) => {
+            e.stopPropagation()
+        });
+        toggle.addEventListener("click", (e) => {
+            newGate.output = !newGate.output;
+            el.classList.toggle("on");
+        });
+    }
+
+
+
+
 
 
     el.dataset.id = nextId;
@@ -137,7 +168,7 @@ workspace.addEventListener("drop", (e) => {
 
 
 
-    // Movement Logic
+// Movement Logic
 
 document.addEventListener("mousemove", (e) => {
     if (draggedEl === null) return;
@@ -146,10 +177,7 @@ document.addEventListener("mousemove", (e) => {
     const y = e.clientY - rect.top;
     draggedEl.style.left = x - offsetX + "px";
     draggedEl.style.top = y - offsetY + "px";
-    for (const wire of wires){updateWire(wire)};
+    for (const wire of wires) { updateWire(wire) };
 });
 
-document.addEventListener("mouseup", () => {draggedEl = null});
-
-    //Wiring Logic
-
+document.addEventListener("mouseup", () => { draggedEl = null });
