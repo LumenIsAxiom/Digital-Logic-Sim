@@ -6,6 +6,9 @@ let draggedEl = null
 let offsetX = 0
 let offsetY = 0
 
+const wires = [];
+let selectedOutput = null;
+
 function operation(gate, a, b) {
     switch (gate.type) {
         default:
@@ -50,6 +53,47 @@ workspace.addEventListener("drop", (e) => {
     const el = document.createElement("div");
     el.classList.add("gate");
     el.textContent = type;
+    const inputCount = type === "NOT" ? 1 : 2;
+    const inputsBox = document.createElement("div");
+    inputsBox.classList.add("inputs");
+    el.appendChild(inputsBox);
+
+    for(let i = 0; i < inputCount; i++){
+        const input = document.createElement("div");
+        input.classList.add("input", "pin");
+        input.dataset.index = i;
+        inputsBox.appendChild(input);
+
+        input.addEventListener("mousedown", (e) => {
+            e.stopPropagation();
+        });
+
+        input.addEventListener("click", (e) => {
+            if (selectedOutput === null) {return;}
+            if (selectedOutput.gateId === newGate.id){return;}
+            newGate.inputs[i] = selectedOutput.gateId;
+            wires.push({ from: selectedOutput.pin, to: input });
+            selectedOutput.pin.classList.remove("selected");
+            selectedOutput = null;
+        });
+    }
+    const output = document.createElement("div");
+    output.classList.add("pin", "output");
+    el.appendChild(output);
+
+    output.addEventListener("mousedown", (e) => { 
+        e.stopPropagation();
+    });
+
+    output.addEventListener("click", () => {
+        if (selectedOutput !== null) { selectedOutput.pin.classList.remove("selected"); } // old one off
+        selectedOutput = { gateId: newGate.Id, pin: output };                             // save new
+        output.classList.add("selected");                                                 // new one on
+    });
+
+    
+
+
     el.dataset.id = nextId;
     el.style.left = x + "px";
     el.style.top = y + "px";
@@ -71,11 +115,14 @@ workspace.addEventListener("drop", (e) => {
 
 document.addEventListener("mousemove", (e) => {
     if (draggedEl === null) return;
-    const elRect = workspace.getBoundingClientRect();
-    const x = e.clientX - elRect.left;
-    const y = e.clientY - elRect.top;
+    const rect = workspace.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
     draggedEl.style.left = x - offsetX + "px";
     draggedEl.style.top = y - offsetY + "px";
 });
 
 document.addEventListener("mouseup", () => {draggedEl = null});
+
+    //Wiring Logic
+
