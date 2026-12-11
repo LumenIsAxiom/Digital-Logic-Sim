@@ -22,7 +22,10 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const CLICK_DISTANCE = 6;   // moving less than this many pixels counts as a tap/click, not a drag
 const LONG_PRESS_MS = 500;  // hold this long on a touch screen to delete (= right-click)
 
-
+const maxzoom = 2;
+const minzoom = 0.5;
+const gridsize = 25;
+const PAN_SPEED = 8;
 // ================================
 // Page elements
 // ================================
@@ -31,7 +34,7 @@ const workspace = document.querySelector("#workspace");
 const wireLayer = document.querySelector("#wire-layer");
 const tools = document.querySelectorAll(".tool");
 const toolbar = document.querySelector("#toolbar");
-
+const world = document.querySelector("#world");
 
 // ================================
 // State
@@ -52,6 +55,125 @@ let offsetY = 0;
 let dragStartX = 0;     // where the pointer went down (to tell a tap from a drag)
 let dragStartY = 0;
 
+let zoom = 1;
+let panX = 0;
+let panY = 0;
+const keysDown = new Set();
+const activePointers = new Map(); // fingers/mouse dragging empty space: pointerId → { x, y }
+let pinch = null;                 // { startDist, startZoom, worldMid } while two fingers pinch
+
+// ================================
+//  Camera Logic
+// ================================
+
+function applyCamera(){
+    world.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
+    workspace.style.backgroundSize = `${gridsize * zoom}px ${gridsize * zoom}px`;
+    workspace.style.backgroundPosition = `${panX}px ${panY}px`;
+}
+
+document.addEventListener("keydown", (k) => {
+    keysDown.add(k.key.toLowerCase());
+});
+
+document.addEventListener("keyup", (k) => {
+    keysDown.delete(k.key.toLowerCase());
+});
+
+window.addEventListener("blur", () => keysDown.clear());
+
+function clampZoom(z) {
+    return Math.min(maxzoom, Math.max(minzoom, z));
+}
+
+function cameraLoop() {
+    if (keysDown.has("w")) panY += PAN_SPEED;
+    if (keysDown.has("s")) panY -= PAN_SPEED;
+    if (keysDown.has("d")) panX -= PAN_SPEED;
+    if (keysDown.has("a")) panX += PAN_SPEED;
+    applyCamera();
+
+    requestAnimationFrame(cameraLoop);
+}
+requestAnimationFrame(cameraLoop);
+
+workspace.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const rect = workspace.getBoundingClientRect();
+    const before = getWorkspacePosition(e.clientX, e.clientY);
+    const mouseX = e.clientX - rect.left
+    const mouseY = e.clientY - rect.top
+    zoom = e.deltaY < 0 ? zoom * 1.1 : zoom / 1.1;
+    zoom = clampZoom(zoom);
+    panX = mouseX - before.x * zoom
+    panY = mouseY - before.y * zoom
+    applyCamera();
+}, {passive: false});
+
+// ================================
+// Camera on touch screens (and mouse): drag empty space to pan, pinch to zoom
+// ================================
+
+function startCameraPointer(e) {
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    workspace.classList.add("panning");
+    if (activePointers.size === 2) startPinch();
+}
+
+function moveCameraPointer(e) {
+    const prev = activePointers.get(e.pointerId);
+    const dx = e.clientX - prev.x;
+    const dy = e.clientY - prev.y;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (activePointers.size === 1) {
+        // One finger (or the mouse) → slide the world along with it
+        panX += dx;
+        panY += dy;
+        applyCamera();
+    } else if (activePointers.size === 2) {
+        updatePinch();
+    }
+}
+
+function endCameraPointer(e) {
+    activePointers.delete(e.pointerId);
+    if (activePointers.size < 2) pinch = null;
+    if (activePointers.size === 0) workspace.classList.remove("panning");
+}
+
+// The middle point between the two fingers, and how far apart they are
+function getPinchInfo() {
+    const [a, b] = activePointers.values();
+    return {
+        midX: (a.x + b.x) / 2,
+        midY: (a.y + b.y) / 2,
+        dist: distance(a.x, a.y, b.x, b.y)
+    };
+}
+
+function startPinch() {
+    const p = getPinchInfo();
+    pinch = {
+        startDist: p.dist,
+        startZoom: zoom,
+        worldMid: getWorkspacePosition(p.midX, p.midY) // the world point between the fingers
+    };
+}
+
+function updatePinch() {
+    const p = getPinchInfo();
+    // Fingers twice as far apart → twice the zoom
+    zoom = clampZoom(pinch.startZoom * (p.dist / pinch.startDist));
+
+    // Same idea as zooming toward the mouse: keep the world point that was
+    // between the fingers under the fingers (this also pans when both fingers move)
+    const rect = workspace.getBoundingClientRect();
+    panX = (p.midX - rect.left) - pinch.worldMid.x * zoom;
+    panY = (p.midY - rect.top) - pinch.worldMid.y * zoom;
+    applyCamera();
+}
+
 
 // ================================
 // Helpers
@@ -65,8 +187,8 @@ function findGate(id) {
 function getWorkspacePosition(clientX, clientY) {
     const rect = workspace.getBoundingClientRect();
     return {
-        x: clientX - rect.left,
-        y: clientY - rect.top
+        x: (clientX - rect.left - panX) / zoom,
+        y: (clientY - rect.top - panY) / zoom
     };
 }
 
@@ -397,7 +519,7 @@ function createGate(type, x, y) {
     el.addEventListener("contextmenu", deleteThisGate);
 
     // Put it on the page, then center it on (x, y) now that we know its size
-    workspace.appendChild(el);
+    world.appendChild(el);
     el.style.left = x - el.offsetWidth / 2 + "px";
     el.style.top = y - el.offsetHeight / 2 + "px";
 
@@ -480,8 +602,8 @@ function startDrag(el, e) {
     dragStartX = e.clientX;
     dragStartY = e.clientY;
     const rect = el.getBoundingClientRect();
-    offsetX = e.clientX - rect.left;
-    offsetY = e.clientY - rect.top;
+    offsetX = (e.clientX - rect.left) / zoom;
+    offsetY = (e.clientY - rect.top) / zoom;
 }
 
 function moveDrag(e) {
@@ -577,6 +699,12 @@ toolbar.addEventListener("wheel", (e) => {
 // ================================
 
 document.addEventListener("pointermove", (e) => {
+    // Fingers dragging empty space move the camera, nothing else
+    if (activePointers.has(e.pointerId)) {
+        moveCameraPointer(e);
+        return;
+    }
+
     // A finger that moves isn't a long press anymore
     if (longPress !== null && distance(longPress.x, longPress.y, e.clientX, e.clientY) > CLICK_DISTANCE) {
         cancelLongPress();
@@ -588,6 +716,10 @@ document.addEventListener("pointermove", (e) => {
 });
 
 document.addEventListener("pointerup", (e) => {
+    if (activePointers.has(e.pointerId)) {
+        endCameraPointer(e);
+        return;
+    }
     cancelLongPress();
     if (toolDrag !== null) endToolDrag(e);
     if (wireDrag !== null) endWireDrag(e);
@@ -595,7 +727,8 @@ document.addEventListener("pointerup", (e) => {
 });
 
 // The browser took over the gesture (e.g. scrolling the toolbar) → drop whatever we were doing
-document.addEventListener("pointercancel", () => {
+document.addEventListener("pointercancel", (e) => {
+    if (activePointers.has(e.pointerId)) endCameraPointer(e);
     cancelLongPress();
     cancelToolDrag();
     if (wireDrag !== null) {
@@ -605,9 +738,11 @@ document.addEventListener("pointercancel", () => {
     draggedEl = null;
 });
 
-// Tapping empty space unselects the selected pin
+// Pressing on empty space: unselect the selected pin, and start moving the camera
 workspace.addEventListener("pointerdown", (e) => {
-    if (e.target === workspace) clearSelection();
+    if (e.target !== workspace && e.target !== world) return; // pressed a gate, pin or wire
+    clearSelection();
+    startCameraPointer(e);
 });
 
 // No browser menu on right-click or long press anywhere in the app
