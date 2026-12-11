@@ -1,6 +1,7 @@
 const gates = [];
 const workspace = document.querySelector("#workspace");
 const tools = document.querySelectorAll(".tool");
+const wireLayer = document.querySelector("#wire-layer");
 let nextId = 1;
 let draggedEl = null
 let offsetX = 0
@@ -21,6 +22,23 @@ function operation(gate, a, b) {
         case "OR":
             return a || b;
     }
+}
+
+function getPinCenter(pin){
+    const pinRect = pin.getBoundingClientRect();
+    const wsRect = workspace.getBoundingClientRect();
+    return {
+        x: pinRect.left + pinRect.width / 2 - wsRect.left,
+        y: pinRect.top + pinRect.height / 2 - wsRect.top,
+    };
+}
+function updateWire(wire){
+    const start = getPinCenter(wire.from);
+    const end = getPinCenter(wire.to);
+    wire.line.setAttribute("x1", start.x);
+    wire.line.setAttribute("y1", start.y);
+    wire.line.setAttribute("x2", end.x);
+    wire.line.setAttribute("y2", end.y);
 }
 
 
@@ -72,7 +90,15 @@ workspace.addEventListener("drop", (e) => {
             if (selectedOutput === null) {return;}
             if (selectedOutput.gateId === newGate.id){return;}
             newGate.inputs[i] = selectedOutput.gateId;
-            wires.push({ from: selectedOutput.pin, to: input });
+
+            const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+            line.setAttribute("stroke", "white");
+            line.setAttribute("stroke-width", 3);
+            wireLayer.appendChild(line);
+            const wire = { from: selectedOutput.pin, to: input, line: line };
+            wires.push(wire);
+            updateWire(wire);
+
             selectedOutput.pin.classList.remove("selected");
             selectedOutput = null;
         });
@@ -87,7 +113,7 @@ workspace.addEventListener("drop", (e) => {
 
     output.addEventListener("click", () => {
         if (selectedOutput !== null) { selectedOutput.pin.classList.remove("selected"); } // old one off
-        selectedOutput = { gateId: newGate.Id, pin: output };                             // save new
+        selectedOutput = { gateId: newGate.id, pin: output };                             // save new
         output.classList.add("selected");                                                 // new one on
     });
 
@@ -120,6 +146,7 @@ document.addEventListener("mousemove", (e) => {
     const y = e.clientY - rect.top;
     draggedEl.style.left = x - offsetX + "px";
     draggedEl.style.top = y - offsetY + "px";
+    for (const wire of wires){updateWire(wire)};
 });
 
 document.addEventListener("mouseup", () => {draggedEl = null});

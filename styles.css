@@ -56,17 +56,15 @@ body{
     height: 15px;
     border-radius: 50%;
 }
-.pin.selected {
-    background: yellow;
-}
+.pin.selected {background: yellow}
 
 
 .inputs {
     position: absolute;
-    left: 0;                        /* on the gate's left edge */
+    left: 0;
     top: 0;
     height: 100%;
-    transform: translateX(-50%);    /* shift left by half its width, so half sticks out */
+    transform: translateX(-50%);
     display: flex;
     flex-direction: column;
     justify-content: space-around;
@@ -74,7 +72,15 @@ body{
 
 .pin.output {
     position: absolute;
-    right: 0;                       /* on the gate's right edge */
+    right: 0;
     top: 50%;
-    transform: translate(50%, -50%); /* half out to the right, and centered vertically */
+    transform: translate(50%, -50%); 
+}
+#wire-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
 }
