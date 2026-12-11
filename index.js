@@ -19,6 +19,9 @@ const WIRE_OFF_COLOR = "rgb(20, 20, 20)";
 const WIRE_WIDTH = 5;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
+const CLICK_DISTANCE = 6;   // moving less than this many pixels counts as a tap/click, not a drag
+const LONG_PRESS_MS = 500;  // hold this long on a touch screen to delete (= right-click)
+
 
 // ================================
 // Page elements
@@ -38,15 +41,16 @@ const gates = [];
 const wires = [];
 let nextId = 1;
 
-let selectedPin = null; // the pin clicked first when wiring (see getPinInfo for its shape)
+let selectedPin = null; // the pin tapped first when wiring (see getPinInfo for its shape)
 let wireDrag = null;    // { from, line } while dragging a new wire out of a pin
+let toolDrag = null;    // { type, startX, startY, ghost } while pulling a gate out of the toolbar
+let longPress = null;   // { timer, x, y } while a finger is held down (touch only)
+
 let draggedEl = null;   // the gate element being moved (null = none)
 let offsetX = 0;        // where inside the gate it was grabbed
 let offsetY = 0;
-let dragStartX = 0;     // where the mouse was pressed (to tell a click from a drag)
+let dragStartX = 0;     // where the pointer went down (to tell a tap from a drag)
 let dragStartY = 0;
-
-const CLICK_DISTANCE = 4; // moving less than this many pixels counts as a click, not a drag
 
 
 // ================================
@@ -81,6 +85,43 @@ function getPinInfo(pin) {
         index: Number(pin.dataset.index)        // which input (only matters for inputs)
     };
 }
+
+function distance(x1, y1, x2, y2) {
+    return Math.hypot(x2 - x1, y2 - y1);
+}
+
+// On touch screens the pointer "sticks" to the element it started on,
+// so e.target is wrong when letting go. This asks what is really under the finger.
+function elementUnder(e) {
+    return document.elementFromPoint(e.clientX, e.clientY);
+}
+
+
+// ================================
+// Long press (touch replacement for right-click)
+// ================================
+
+function startLongPress(e, action) {
+    if (e.pointerType === "mouse") return; // mouse users right-click instead
+    cancelLongPress();
+    longPress = {
+        x: e.clientX,
+        y: e.clientY,
+        timer: setTimeout(() => {
+            longPress = null;
+            if (navigator.vibrate) navigator.vibrate(30); // little buzz on phones that support it
+            action();
+        }, LONG_PRESS_MS)
+    };
+}
+
+function cancelLongPress() {
+    if (longPress !== null) {
+        clearTimeout(longPress.timer);
+        longPress = null;
+    }
+}
+
 
 // ================================
 // Logic
@@ -154,7 +195,10 @@ function setLine(line, start, end) {
 }
 
 function updateWire(wire) {
-    setLine(wire.line, getPinCenter(wire.from), getPinCenter(wire.to));
+    const start = getPinCenter(wire.from);
+    const end = getPinCenter(wire.to);
+    setLine(wire.line, start, end);
+    setLine(wire.hit, start, end);
 }
 
 function updateAllWires() {
@@ -165,7 +209,7 @@ function updateAllWires() {
 
 
 // ================================
-// Selecting a pin (click to wire)
+// Selecting a pin (tap to wire)
 // ================================
 
 function selectPin(info) {
@@ -190,7 +234,7 @@ function handlePinClick(pin) {
         return;
     }
 
-    // Clicked the selected pin again → unselect it
+    // Tapped the selected pin again → unselect it
     if (selectedPin.pin === pin) {
         clearSelection();
         return;
@@ -232,9 +276,9 @@ function endWireDrag(e) {
     wireDrag.line.remove();
 
     // Let go on another pin → try to connect.
-    // Let go on the same pin → it was just a click, handlePinClick deals with it.
-    const target = e.target;
-    if (target.classList.contains("pin") && target !== wireDrag.from.pin) {
+    // Let go on the same pin → it was just a tap, handlePinClick deals with it.
+    const target = elementUnder(e);
+    if (target !== null && target.classList.contains("pin") && target !== wireDrag.from.pin) {
         if (tryConnect(wireDrag.from, getPinInfo(target))) {
             clearSelection();
             simulate();
@@ -270,32 +314,48 @@ function connectWire(fromGate, fromPin, toGate, toIndex, toPin) {
 
     toGate.inputs[toIndex] = fromGate.id;
 
+    // The line you see...
     const line = document.createElementNS(SVG_NS, "line");
+    line.classList.add("wire");
     line.setAttribute("stroke-width", WIRE_WIDTH);
     wireLayer.appendChild(line);
+
+    // ...and a wider invisible line on top, so wires are easy to hit with a finger
+    const hit = document.createElementNS(SVG_NS, "line");
+    hit.classList.add("wire-hit");
+    wireLayer.appendChild(hit);
 
     const wire = {
         from: fromPin,
         to: toPin,
         line: line,
+        hit: hit,
         fromId: fromGate.id,
         toId: toGate.id,
         toIndex: toIndex
     };
     wires.push(wire);
 
-    line.addEventListener("contextmenu", (e) => {
-        e.preventDefault();
+    const deleteThisWire = () => {
         removeWire(wire);
         simulate();
+    };
+
+    hit.addEventListener("contextmenu", deleteThisWire); // right-click
+    hit.addEventListener("pointerdown", (e) => {          // long press on touch
+        startLongPress(e, deleteThisWire);
     });
 
     updateWire(wire);
 }
 
 function removeWire(wire) {
+    const index = wires.indexOf(wire);
+    if (index === -1) return; // already removed (right-click and long press can both fire)
+
     wire.line.remove();
-    wires.splice(wires.indexOf(wire), 1);
+    wire.hit.remove();
+    wires.splice(index, 1);
     findGate(wire.toId).inputs[wire.toIndex] = null;
 }
 
@@ -318,33 +378,38 @@ function createGate(type, x, y) {
     el.classList.add("gate", type);
     el.textContent = type; // must come before adding pins, it wipes children
     el.dataset.id = gate.id;
-    el.style.left = x + "px";
-    el.style.top = y + "px";
     gate.el = el;
 
     addInputPins(gate);
     if (type !== "Bulb") addOutputPin(gate);
 
-    el.addEventListener("mousedown", (e) => {
-        if (e.button !== 0) return; // left button only (right-click deletes)
-        startDrag(el, e);
-    });
-
-    el.addEventListener("contextmenu", (e) => {
-        e.preventDefault();
+    const deleteThisGate = () => {
         removeGate(gate);
         simulate();
+    };
+
+    el.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return; // main button / finger only (right-click deletes)
+        startDrag(el, e);
+        startLongPress(e, deleteThisGate);
     });
 
+    el.addEventListener("contextmenu", deleteThisGate);
+
+    // Put it on the page, then center it on (x, y) now that we know its size
     workspace.appendChild(el);
+    el.style.left = x - el.offsetWidth / 2 + "px";
+    el.style.top = y - el.offsetHeight / 2 + "px";
+
     simulate();
+    return gate;
 }
 
-// Same behavior for input and output pins: drag to wire, or click to select
+// Same behavior for input and output pins: drag to wire, or tap to select
 function setupPin(pin) {
-    pin.addEventListener("mousedown", (e) => {
+    pin.addEventListener("pointerdown", (e) => {
         e.stopPropagation();            // don't move the gate
-        if (e.button !== 0) return;     // left button only
+        if (e.button !== 0) return;     // main button / finger only
         startWireDrag(pin);
     });
 
@@ -377,6 +442,7 @@ function addOutputPin(gate) {
 // Called when a gate is pressed and released without really moving
 function handleGateClick(el) {
     const gate = findGate(Number(el.dataset.id));
+    if (gate === undefined) return; // it was deleted in the meantime
     if (gate.type === "Switch") {
         gate.output = !gate.output;
         simulate();
@@ -384,6 +450,9 @@ function handleGateClick(el) {
 }
 
 function removeGate(gate) {
+    const index = gates.indexOf(gate);
+    if (index === -1) return; // already removed (right-click and long press can both fire)
+
     // Copy the list first: removing while looping over the same array skips items
     const connected = wires.filter((w) => w.fromId === gate.id || w.toId === gate.id);
     for (const wire of connected) {
@@ -393,9 +462,12 @@ function removeGate(gate) {
     if (selectedPin !== null && selectedPin.gate === gate) {
         clearSelection();
     }
+    if (draggedEl === gate.el) {
+        draggedEl = null; // stop dragging a gate that no longer exists
+    }
 
     gate.el.remove();
-    gates.splice(gates.indexOf(gate), 1);
+    gates.splice(index, 1);
 }
 
 
@@ -412,42 +484,82 @@ function startDrag(el, e) {
     offsetY = e.clientY - rect.top;
 }
 
-document.addEventListener("mousemove", (e) => {
-    if (wireDrag !== null) {
-        moveWireDrag(e);
-        return;
-    }
-
-    if (draggedEl === null) return;
+function moveDrag(e) {
     const pos = getWorkspacePosition(e.clientX, e.clientY);
     draggedEl.style.left = pos.x - offsetX + "px";
     draggedEl.style.top = pos.y - offsetY + "px";
     updateAllWires();
-});
+}
 
-document.addEventListener("mouseup", (e) => {
-    if (wireDrag !== null) {
-        endWireDrag(e);
-    }
-
-    if (draggedEl !== null) {
-        // Barely moved → it was a click, not a drag
-        const distance = Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY);
-        if (distance < CLICK_DISTANCE) {
-            handleGateClick(draggedEl);
-        }
+function endDrag(e) {
+    // Barely moved → it was a tap/click, not a drag
+    if (distance(dragStartX, dragStartY, e.clientX, e.clientY) < CLICK_DISTANCE) {
+        handleGateClick(draggedEl);
     }
     draggedEl = null;
-});
+}
 
 
 // ================================
-// Toolbar → workspace
+// Pulling gates out of the toolbar
 // ================================
+
+function startToolDrag(tool, e) {
+    toolDrag = {
+        type: tool.dataset.type,
+        startX: e.clientX,
+        startY: e.clientY,
+        ghost: null
+    };
+}
+
+function moveToolDrag(e) {
+    // Only show the ghost once the pointer has really moved
+    if (toolDrag.ghost === null) {
+        if (distance(toolDrag.startX, toolDrag.startY, e.clientX, e.clientY) < CLICK_DISTANCE) return;
+        const ghost = document.createElement("div");
+        ghost.classList.add("tool", "ghost");
+        ghost.textContent = toolDrag.type;
+        document.body.appendChild(ghost);
+        toolDrag.ghost = ghost;
+    }
+    toolDrag.ghost.style.left = e.clientX + "px";
+    toolDrag.ghost.style.top = e.clientY + "px";
+}
+
+function endToolDrag(e) {
+    if (toolDrag.ghost === null) {
+        // Just a tap on the tool → drop the gate in the middle of the screen,
+        // shifted a bit each time so new gates don't land exactly on top of each other
+        const shift = (gates.length % 6) * 20;
+        const center = getWorkspacePosition(
+            window.innerWidth / 2 + shift,
+            (window.innerHeight - toolbar.offsetHeight) / 2 + shift
+        );
+        createGate(toolDrag.type, center.x, center.y);
+    } else {
+        toolDrag.ghost.remove();
+        // Only place it if it was let go over the workspace, not back on the toolbar
+        const target = elementUnder(e);
+        if (target !== null && !toolbar.contains(target)) {
+            const pos = getWorkspacePosition(e.clientX, e.clientY);
+            createGate(toolDrag.type, pos.x, pos.y);
+        }
+    }
+    toolDrag = null;
+}
+
+function cancelToolDrag() {
+    if (toolDrag !== null && toolDrag.ghost !== null) {
+        toolDrag.ghost.remove();
+    }
+    toolDrag = null;
+}
 
 for (const tool of tools) {
-    tool.addEventListener("dragstart", (e) => {
-        e.dataTransfer.setData("text/plain", tool.dataset.type);
+    tool.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        startToolDrag(tool, e);
     });
 }
 
@@ -458,14 +570,47 @@ toolbar.addEventListener("wheel", (e) => {
     toolbar.scrollLeft += e.deltaY;
 }, { passive: false });           // needed so preventDefault is allowed here
 
-workspace.addEventListener("dragover", (e) => {
-    e.preventDefault(); // allows dropping
+
+// ================================
+// Pointer events for the whole page
+// (pointer events work the same for mouse, finger and pen)
+// ================================
+
+document.addEventListener("pointermove", (e) => {
+    // A finger that moves isn't a long press anymore
+    if (longPress !== null && distance(longPress.x, longPress.y, e.clientX, e.clientY) > CLICK_DISTANCE) {
+        cancelLongPress();
+    }
+
+    if (toolDrag !== null) moveToolDrag(e);
+    else if (wireDrag !== null) moveWireDrag(e);
+    else if (draggedEl !== null) moveDrag(e);
 });
 
-workspace.addEventListener("drop", (e) => {
+document.addEventListener("pointerup", (e) => {
+    cancelLongPress();
+    if (toolDrag !== null) endToolDrag(e);
+    if (wireDrag !== null) endWireDrag(e);
+    if (draggedEl !== null) endDrag(e);
+});
+
+// The browser took over the gesture (e.g. scrolling the toolbar) → drop whatever we were doing
+document.addEventListener("pointercancel", () => {
+    cancelLongPress();
+    cancelToolDrag();
+    if (wireDrag !== null) {
+        wireDrag.line.remove();
+        wireDrag = null;
+    }
+    draggedEl = null;
+});
+
+// Tapping empty space unselects the selected pin
+workspace.addEventListener("pointerdown", (e) => {
+    if (e.target === workspace) clearSelection();
+});
+
+// No browser menu on right-click or long press anywhere in the app
+document.addEventListener("contextmenu", (e) => {
     e.preventDefault();
-    const type = e.dataTransfer.getData("text/plain");
-    if (!(type in INPUT_COUNTS)) return; // ignore random dragged text
-    const pos = getWorkspacePosition(e.clientX, e.clientY);
-    createGate(type, pos.x, pos.y);
 });

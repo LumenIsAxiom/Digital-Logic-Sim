@@ -64,3 +64,4 @@ I wrote the core of this project myself (placing and moving gates, pins, wiring,
 
 - reorganised and tidied the code structure
 - designed the visual style
+- mobile support
