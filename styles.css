@@ -165,8 +165,8 @@ body {
     transform: translate(50%, -50%);
 }
 
-/* output pin glows red when the gate is ON */
-.gate.on > .pin.output {
+/* output pin glows red when the gate is ON (except switches, the whole circle already glows) */
+.gate.on:not(.Switch) > .pin.output {
     background-color: var(--on);
 }
 
