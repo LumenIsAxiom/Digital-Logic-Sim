@@ -43,6 +43,10 @@ let wireDrag = null;    // { from, line } while dragging a new wire out of a pin
 let draggedEl = null;   // the gate element being moved (null = none)
 let offsetX = 0;        // where inside the gate it was grabbed
 let offsetY = 0;
+let dragStartX = 0;     // where the mouse was pressed (to tell a click from a drag)
+let dragStartY = 0;
+
+const CLICK_DISTANCE = 4; // moving less than this many pixels counts as a click, not a drag
 
 
 // ================================
@@ -77,14 +81,6 @@ function getPinInfo(pin) {
         index: Number(pin.dataset.index)        // which input (only matters for inputs)
     };
 }
-
-// Pressing on this element shouldn't start dragging the gate it's inside
-function preventGateDrag(element) {
-    element.addEventListener("mousedown", (e) => {
-        e.stopPropagation();
-    });
-}
-
 
 // ================================
 // Logic
@@ -328,9 +324,9 @@ function createGate(type, x, y) {
 
     addInputPins(gate);
     if (type !== "Bulb") addOutputPin(gate);
-    if (type === "Switch") addToggle(gate);
 
     el.addEventListener("mousedown", (e) => {
+        if (e.button !== 0) return; // left button only (right-click deletes)
         startDrag(el, e);
     });
 
@@ -378,16 +374,13 @@ function addOutputPin(gate) {
     setupPin(pin);
 }
 
-function addToggle(gate) {
-    const toggle = document.createElement("div");
-    toggle.classList.add("toggle");
-    gate.el.appendChild(toggle);
-    preventGateDrag(toggle);
-
-    toggle.addEventListener("click", () => {
+// Called when a gate is pressed and released without really moving
+function handleGateClick(el) {
+    const gate = findGate(Number(el.dataset.id));
+    if (gate.type === "Switch") {
         gate.output = !gate.output;
         simulate();
-    });
+    }
 }
 
 function removeGate(gate) {
@@ -412,6 +405,8 @@ function removeGate(gate) {
 
 function startDrag(el, e) {
     draggedEl = el;
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
     const rect = el.getBoundingClientRect();
     offsetX = e.clientX - rect.left;
     offsetY = e.clientY - rect.top;
@@ -433,6 +428,14 @@ document.addEventListener("mousemove", (e) => {
 document.addEventListener("mouseup", (e) => {
     if (wireDrag !== null) {
         endWireDrag(e);
+    }
+
+    if (draggedEl !== null) {
+        // Barely moved → it was a click, not a drag
+        const distance = Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY);
+        if (distance < CLICK_DISTANCE) {
+            handleGateClick(draggedEl);
+        }
     }
     draggedEl = null;
 });
