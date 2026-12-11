@@ -3,19 +3,26 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
-    <script src="index.js" defer></script>
+    <title>Digital Logic Sim</title>
     <link rel="stylesheet" href="styles.css">
+    <script src="index.js" defer></script>
 </head>
 <body>
-    <div id="workspace"></div>
-    <svg id="wire-layer"></svg>
+    <div id="workspace">
+        <!-- inside the workspace and first, so wires are drawn under the gates -->
+        <svg id="wire-layer"></svg>
+    </div>
+
     <div id="toolbar">
         <div class="tool" data-type="Switch" draggable="true">Switch</div>
         <div class="tool" data-type="Bulb" draggable="true">Bulb</div>
         <div class="tool" data-type="NOT" draggable="true">NOT</div>
         <div class="tool" data-type="AND" draggable="true">AND</div>
         <div class="tool" data-type="OR" draggable="true">OR</div>
+        <div class="tool" data-type="XOR" draggable="true">XOR</div>
+        <div class="tool" data-type="NAND" draggable="true">NAND</div>
+        <div class="tool" data-type="NOR" draggable="true">NOR</div>
+        <div class="tool" data-type="XNOR" draggable="true">XNOR</div>
     </div>
 </body>
 </html>

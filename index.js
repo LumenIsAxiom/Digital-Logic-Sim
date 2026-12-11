@@ -6,6 +6,10 @@ const INPUT_COUNTS = {
     AND: 2,
     OR: 2,
     NOT: 1,
+    XOR: 2,
+    NAND: 2,
+    NOR: 2,
+    XNOR: 2,
     Switch: 0,
     Bulb: 1
 };
@@ -23,6 +27,7 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const workspace = document.querySelector("#workspace");
 const wireLayer = document.querySelector("#wire-layer");
 const tools = document.querySelectorAll(".tool");
+const toolbar = document.querySelector("#toolbar");
 
 
 // ================================
@@ -33,9 +38,10 @@ const gates = [];
 const wires = [];
 let nextId = 1;
 
-let selectedOutput = null; // { gateId, pin } — the output pin clicked first when wiring
-let draggedEl = null;      // the gate element being moved (null = none)
-let offsetX = 0;           // where inside the gate it was grabbed
+let selectedPin = null; // the pin clicked first when wiring (see getPinInfo for its shape)
+let wireDrag = null;    // { from, line } while dragging a new wire out of a pin
+let draggedEl = null;   // the gate element being moved (null = none)
+let offsetX = 0;        // where inside the gate it was grabbed
 let offsetY = 0;
 
 
@@ -61,6 +67,17 @@ function getPinCenter(pin) {
     return getWorkspacePosition(rect.left + rect.width / 2, rect.top + rect.height / 2);
 }
 
+// Everything we need to know about a pin element, worked out from the page
+function getPinInfo(pin) {
+    const gateEl = pin.closest(".gate");        // the gate this pin is inside
+    return {
+        pin: pin,
+        gate: findGate(Number(gateEl.dataset.id)), // dataset values are text, so turn it into a number
+        kind: pin.classList.contains("output") ? "output" : "input",
+        index: Number(pin.dataset.index)        // which input (only matters for inputs)
+    };
+}
+
 // Pressing on this element shouldn't start dragging the gate it's inside
 function preventGateDrag(element) {
     element.addEventListener("mousedown", (e) => {
@@ -81,6 +98,14 @@ function operation(gate, a, b) {
             return a && b;
         case "OR":
             return a || b;
+        case "XOR":
+            return a !== b;
+        case "NAND":
+            return !(a && b);
+        case "NOR":
+            return !(a || b);
+        case "XNOR":
+            return a === b;
         case "Bulb":
             return a;
         default:
@@ -125,13 +150,15 @@ function render() {
     }
 }
 
+function setLine(line, start, end) {
+    line.setAttribute("x1", start.x);
+    line.setAttribute("y1", start.y);
+    line.setAttribute("x2", end.x);
+    line.setAttribute("y2", end.y);
+}
+
 function updateWire(wire) {
-    const start = getPinCenter(wire.from);
-    const end = getPinCenter(wire.to);
-    wire.line.setAttribute("x1", start.x);
-    wire.line.setAttribute("y1", start.y);
-    wire.line.setAttribute("x2", end.x);
-    wire.line.setAttribute("y2", end.y);
+    setLine(wire.line, getPinCenter(wire.from), getPinCenter(wire.to));
 }
 
 function updateAllWires() {
@@ -142,20 +169,83 @@ function updateAllWires() {
 
 
 // ================================
-// Selecting an output pin
+// Selecting a pin (click to wire)
 // ================================
 
-function selectOutput(gateId, pin) {
+function selectPin(info) {
     clearSelection(); // un-highlight the old one first
-    selectedOutput = { gateId: gateId, pin: pin };
-    pin.classList.add("selected");
+    selectedPin = info;
+    info.pin.classList.add("selected");
 }
 
 function clearSelection() {
-    if (selectedOutput !== null) {
-        selectedOutput.pin.classList.remove("selected");
+    if (selectedPin !== null) {
+        selectedPin.pin.classList.remove("selected");
     }
-    selectedOutput = null;
+    selectedPin = null;
+}
+
+function handlePinClick(pin) {
+    const info = getPinInfo(pin);
+
+    // Nothing selected yet → select this pin
+    if (selectedPin === null) {
+        selectPin(info);
+        return;
+    }
+
+    // Clicked the selected pin again → unselect it
+    if (selectedPin.pin === pin) {
+        clearSelection();
+        return;
+    }
+
+    // Output + input → connect them
+    if (tryConnect(selectedPin, info)) {
+        clearSelection();
+        simulate();
+        return;
+    }
+
+    // Anything else (two inputs, two outputs, same gate) → switch to the new pin
+    selectPin(info);
+}
+
+
+// ================================
+// Dragging a wire out of a pin
+// ================================
+
+function startWireDrag(pin) {
+    const line = document.createElementNS(SVG_NS, "line");
+    line.classList.add("preview");
+    const start = getPinCenter(pin);
+    setLine(line, start, start);
+    wireLayer.appendChild(line);
+
+    wireDrag = { from: getPinInfo(pin), line: line };
+}
+
+function moveWireDrag(e) {
+    const start = getPinCenter(wireDrag.from.pin);
+    const end = getWorkspacePosition(e.clientX, e.clientY);
+    setLine(wireDrag.line, start, end);
+}
+
+function endWireDrag(e) {
+    wireDrag.line.remove();
+
+    // Let go on another pin → try to connect.
+    // Let go on the same pin → it was just a click, handlePinClick deals with it.
+    const target = e.target;
+    if (target.classList.contains("pin") && target !== wireDrag.from.pin) {
+        if (tryConnect(wireDrag.from, getPinInfo(target))) {
+            clearSelection();
+            simulate();
+        }
+    }
+
+    wireDrag = null;
 }
 
 
@@ -163,24 +253,36 @@ function clearSelection() {
 // Wires
 // ================================
 
-function connectWire(source, toGate, toIndex, toPin) {
+// Connects two pins if one is an output and the other an input on another gate.
+// Works in both directions. Returns true if a wire was made.
+function tryConnect(a, b) {
+    if (a.kind === b.kind) return false; // need one output and one input
+    if (a.gate === b.gate) return false; // no wiring a gate to itself
+
+    const out = a.kind === "output" ? a : b;
+    const inp = a.kind === "output" ? b : a;
+    connectWire(out.gate, out.pin, inp.gate, inp.index, inp.pin);
+    return true;
+}
+
+function connectWire(fromGate, fromPin, toGate, toIndex, toPin) {
     // An input can only have one wire, so remove the old one first
     const oldWire = wires.find((w) => w.to === toPin);
     if (oldWire !== undefined) {
         removeWire(oldWire);
     }
 
-    toGate.inputs[toIndex] = source.gateId;
+    toGate.inputs[toIndex] = fromGate.id;
 
     const line = document.createElementNS(SVG_NS, "line");
     line.setAttribute("stroke-width", WIRE_WIDTH);
     wireLayer.appendChild(line);
 
     const wire = {
-        from: source.pin,
+        from: fromPin,
         to: toPin,
         line: line,
-        fromId: source.gateId,
+        fromId: fromGate.id,
         toId: toGate.id,
         toIndex: toIndex
     };
@@ -242,6 +344,19 @@ function createGate(type, x, y) {
     simulate();
 }
 
+// Same behavior for input and output pins: drag to wire, or click to select
+function setupPin(pin) {
+    pin.addEventListener("mousedown", (e) => {
+        e.stopPropagation();            // don't move the gate
+        if (e.button !== 0) return;     // left button only
+        startWireDrag(pin);
+    });
+
+    pin.addEventListener("click", () => {
+        handlePinClick(pin);
+    });
+}
+
 function addInputPins(gate) {
     const box = document.createElement("div");
     box.classList.add("inputs");
@@ -252,15 +367,7 @@ function addInputPins(gate) {
         pin.classList.add("pin", "input");
         pin.dataset.index = i;
         box.appendChild(pin);
-        preventGateDrag(pin);
-
-        pin.addEventListener("click", () => {
-            if (selectedOutput === null) return;
-            if (selectedOutput.gateId === gate.id) return; // no wiring a gate to itself
-            connectWire(selectedOutput, gate, i, pin);
-            clearSelection();
-            simulate();
-        });
+        setupPin(pin);
     }
 }
 
@@ -268,11 +375,7 @@ function addOutputPin(gate) {
     const pin = document.createElement("div");
     pin.classList.add("pin", "output");
     gate.el.appendChild(pin);
-    preventGateDrag(pin);
-
-    pin.addEventListener("click", () => {
-        selectOutput(gate.id, pin);
-    });
+    setupPin(pin);
 }
 
 function addToggle(gate) {
@@ -294,7 +397,7 @@ function removeGate(gate) {
         removeWire(wire);
     }
 
-    if (selectedOutput !== null && selectedOutput.gateId === gate.id) {
+    if (selectedPin !== null && selectedPin.gate === gate) {
         clearSelection();
     }
 
@@ -315,6 +418,11 @@ function startDrag(el, e) {
 }
 
 document.addEventListener("mousemove", (e) => {
+    if (wireDrag !== null) {
+        moveWireDrag(e);
+        return;
+    }
+
     if (draggedEl === null) return;
     const pos = getWorkspacePosition(e.clientX, e.clientY);
     draggedEl.style.left = pos.x - offsetX + "px";
@@ -322,7 +430,10 @@ document.addEventListener("mousemove", (e) => {
     updateAllWires();
 });
 
-document.addEventListener("mouseup", () => {
+document.addEventListener("mouseup", (e) => {
+    if (wireDrag !== null) {
+        endWireDrag(e);
+    }
     draggedEl = null;
 });
 
@@ -336,6 +447,13 @@ for (const tool of tools) {
         e.dataTransfer.setData("text/plain", tool.dataset.type);
     });
 }
+
+// Scrolling the mouse wheel over the toolbar scrolls it sideways
+toolbar.addEventListener("wheel", (e) => {
+    if (e.deltaY === 0) return;   // already a sideways scroll (trackpad), let it happen
+    e.preventDefault();           // don't scroll the page
+    toolbar.scrollLeft += e.deltaY;
+}, { passive: false });           // needed so preventDefault is allowed here
 
 workspace.addEventListener("dragover", (e) => {
     e.preventDefault(); // allows dropping
