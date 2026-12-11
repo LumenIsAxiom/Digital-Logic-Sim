@@ -29,7 +29,46 @@ function operation(gate, a, b) {
             return a && b;
         case "OR":
             return a || b;
+        case "Bulb":
+            return a
     };
+}
+
+function findGate(id){
+    return gates.find((gate) => gate.id === id);
+}
+
+function getInputValue(gate, index){
+    const sourceId = gate.inputs[index];
+    if (sourceId == null){return false};
+    return findGate(sourceId).output;
+}
+
+
+function render() {
+    // wires
+    for (const wire of wires) {
+        const source = findGate(wire.fromId);
+        const color = source.output ? "rgb(235, 60, 60)" : "rgb(20, 20, 20)";
+        wire.line.setAttribute("stroke", color);     
+    }
+
+    // gates
+    for (const gate of gates) {
+        gate.el.classList.toggle("on", gate.output);
+    }
+}
+
+function simulate(){
+    for (let pass = 0; pass < gates.length; pass++) {      // loop 1 (outer)
+        for (const gate of gates) {                          // loop 2 (inner)
+            if (gate.type === "Switch") continue;
+            const a = getInputValue(gate, 0);
+            const b = getInputValue(gate, 1);
+            gate.output = operation(gate, a, b);
+        }
+    }
+    render();
 }
 
 function getPinCenter(pin) {
@@ -80,7 +119,8 @@ workspace.addEventListener("drop", (e) => {
     gates.push(newGate);
 
     const el = document.createElement("div");
-    el.classList.add("gate");
+    newGate.el = el;
+    el.classList.add("gate", type);
     el.textContent = type;
 
     const inputsBox = document.createElement("div");
@@ -104,15 +144,21 @@ workspace.addEventListener("drop", (e) => {
             newGate.inputs[i] = selectedOutput.gateId;
 
             const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-            line.setAttribute("stroke", "white");
             line.setAttribute("stroke-width", 3);
             wireLayer.appendChild(line);
-            const wire = { from: selectedOutput.pin, to: input, line: line };
+            const wire = { from: selectedOutput.pin, to: input, line: line,
+                           fromId: selectedOutput.gateId, toId: newGate.id, toIndex: i };
+            const oldIndex = wires.findIndex((w) => w.to === input);
+            if (oldIndex !== -1) {
+                wires[oldIndex].line.remove();
+                wires.splice(oldIndex, 1);
+            }
             wires.push(wire);
             updateWire(wire);
 
             selectedOutput.pin.classList.remove("selected");
             selectedOutput = null;
+            simulate();
         });
     }
 
@@ -125,11 +171,10 @@ workspace.addEventListener("drop", (e) => {
         });
 
         output.addEventListener("click", () => {
-            if (selectedOutput !== null) { selectedOutput.pin.classList.remove("selected"); } // old one off
-            selectedOutput = { gateId: newGate.id, pin: output };                             // save new
-            output.classList.add("selected");                                                 // new one on
+            if (selectedOutput !== null) { selectedOutput.pin.classList.remove("selected"); }
+            selectedOutput = { gateId: newGate.id, pin: output };
+            output.classList.add("selected");
         });
-        ;
     }
 
     if (type === "Switch") {
@@ -142,14 +187,9 @@ workspace.addEventListener("drop", (e) => {
         });
         toggle.addEventListener("click", (e) => {
             newGate.output = !newGate.output;
-            el.classList.toggle("on");
+            simulate();
         });
     }
-
-
-
-
-
 
     el.dataset.id = nextId;
     el.style.left = x + "px";
@@ -164,6 +204,7 @@ workspace.addEventListener("drop", (e) => {
         offsetX = e.clientX - elRect.left;
         offsetY = e.clientY - elRect.top;
     });
+    simulate();
 });
 
 

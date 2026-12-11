@@ -85,6 +85,11 @@ body{
     pointer-events: none;
 }
 
+#wire-layer line {
+    pointer-events: stroke;
+    cursor: pointer;
+}
+
 .toggle {
     position: absolute;
     left: 8px;
@@ -99,4 +104,9 @@ body{
 
 .gate.on .toggle {
     background-color: rgb(2, 200, 70);
+}
+
+.Bulb.on {
+    background-color: rgb(235, 60, 60);
+    box-shadow: 0 0 20px rgb(235, 60, 60);
 }
