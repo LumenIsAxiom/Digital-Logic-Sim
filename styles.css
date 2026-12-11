@@ -35,6 +35,10 @@ body {
     overflow: hidden;
     -webkit-touch-callout: none;             /* no iPhone popup on long press */
     -webkit-tap-highlight-color: transparent; /* no grey flash when tapping */
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+
 }
 
 #workspace {
