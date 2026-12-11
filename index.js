@@ -2,6 +2,9 @@ const gates = [];
 const workspace = document.querySelector("#workspace");
 const tools = document.querySelectorAll(".tool");
 let nextId = 1;
+let draggedEl = null
+let offsetX = 0
+let offsetY = 0
 
 function operation(gate, a, b) {
     switch (gate.type) {
@@ -16,6 +19,9 @@ function operation(gate, a, b) {
             return a || b;
     }
 }
+
+
+    // Placement logic
 
 for (const tool of tools) {
     tool.addEventListener("dragstart", (e) => {
@@ -50,5 +56,26 @@ workspace.addEventListener("drop", (e) => {
     workspace.appendChild(el);
 
     nextId++;
+
+    el.addEventListener("mousedown", (e) => {
+        draggedEl = el;
+        const elRect = el.getBoundingClientRect();
+        offsetX = e.clientX - elRect.left;
+        offsetY = e.clientY - elRect.top;
+    });
 });
 
+
+
+    // Movement Logic
+
+document.addEventListener("mousemove", (e) => {
+    if (draggedEl === null) return;
+    const elRect = workspace.getBoundingClientRect();
+    const x = e.clientX - elRect.left;
+    const y = e.clientY - elRect.top;
+    draggedEl.style.left = x - offsetX + "px";
+    draggedEl.style.top = y - offsetY + "px";
+});
+
+document.addEventListener("mouseup", () => {draggedEl = null});
