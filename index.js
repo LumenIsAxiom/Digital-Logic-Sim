@@ -44,6 +44,27 @@ function getInputValue(gate, index){
     return findGate(sourceId).output;
 }
 
+function removeWire(wire){
+    const index = wires.indexOf(wire)
+    wire.line.remove();
+    wires.splice(index, 1);
+    findGate(wire.toId).inputs[wire.toIndex] = null;
+}
+function removeGate(gate) {
+    const connected = wires.filter((w) => w.fromId === gate.id || w.toId === gate.id);
+    for (const wire of connected) {
+        removeWire(wire);
+    }
+    gate.el.remove();
+    const index = gates.indexOf(gate);
+
+    gates.splice(index, 1);
+
+    if (selectedOutput !== null && selectedOutput.gateId === gate.id){
+        selectedOutput = null;
+    }
+}
+
 
 function render() {
     // wires
@@ -123,6 +144,12 @@ workspace.addEventListener("drop", (e) => {
     el.classList.add("gate", type);
     el.textContent = type;
 
+    el.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        removeGate(newGate);
+        simulate();
+    });
+
     const inputsBox = document.createElement("div");
     inputsBox.classList.add("inputs");
     el.appendChild(inputsBox);
@@ -144,7 +171,12 @@ workspace.addEventListener("drop", (e) => {
             newGate.inputs[i] = selectedOutput.gateId;
 
             const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-            line.setAttribute("stroke-width", 3);
+            line.setAttribute("stroke-width", 5);
+            line.addEventListener("contextmenu", (e) => {
+                e.preventDefault();
+                removeWire(wire);
+                simulate();
+            });
             wireLayer.appendChild(line);
             const wire = { from: selectedOutput.pin, to: input, line: line,
                            fromId: selectedOutput.gateId, toId: newGate.id, toIndex: i };
