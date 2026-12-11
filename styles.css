@@ -172,51 +172,39 @@ body {
 
 
 /* ================================
-   Switch (input)
+   Switch + Bulb (same round look)
    ================================ */
 
-.Switch {
-    width: 56px;
-    height: 56px;
-    border-radius: 10px;
-    background-color: var(--io);
-    border: 2px solid rgb(70, 70, 70);
-    font-size: 0; /* hide the "Switch" text, the button says it all */
-}
-
-.toggle {
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    background-color: rgb(70, 70, 70);
-    cursor: pointer;
-    transition: background-color 0.1s, box-shadow 0.1s;
-}
-
-.Switch.on .toggle {
-    background-color: var(--on);
-    box-shadow: 0 0 12px var(--on);
-}
-
-
-/* ================================
-   Bulb (output)
-   ================================ */
-
+.Switch,
 .Bulb {
     width: 56px;
     height: 56px;
     border-radius: 50%;
     background-color: var(--io);
     border: 2px solid rgb(70, 70, 70);
-    font-size: 0; /* hide the "Bulb" text */
-    transition: background-color 0.1s, box-shadow 0.1s;
+    font-size: 0; /* hide the "Switch" / "Bulb" text */
+    transition: background-color 0.1s, box-shadow 0.1s, border-color 0.1s;
 }
 
+.Switch.on,
 .Bulb.on {
     background-color: var(--on);
     border-color: var(--on);
     box-shadow: 0 0 25px var(--on);
+}
+
+/* The switch's click area: an invisible circle in the middle.
+   Click the middle to toggle, grab the edge to drag. */
+.toggle {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    cursor: pointer;
+    transition: background-color 0.1s;
+}
+
+.toggle:hover {
+    background-color: rgba(255, 255, 255, 0.12);
 }
 
 
