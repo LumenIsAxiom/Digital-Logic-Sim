@@ -6,7 +6,7 @@ Inspired by [Sebastian Lague's Digital Logic Sim](https://github.com/SebLague/Di
 
 **▶ [Try it live](https://lumenisaxiom.github.io/Digital-Logic-Sim/)**
 
-<!-- Add a screenshot or GIF here, e.g. ![Screenshot](screenshot.png) -->
+<img width="960" height="411" alt="banner" src="https://github.com/user-attachments/assets/ca963bbe-94ba-4bc8-815d-31cf73e7fced" />
 
 ## Features
 
