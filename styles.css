@@ -195,6 +195,7 @@ body {
     background-color: var(--pin);
     cursor: pointer;
     transition: background-color 0.1s, transform 0.1s;
+    z-index: 11;
 }
 
 .pin.input {
